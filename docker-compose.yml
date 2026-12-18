@@ -113,6 +113,64 @@ services:
     networks:
       - aegis-net
 
+  ai-rag-service:
+    build:
+      context: ./src/AiEngine
+      dockerfile: Dockerfile
+    container_name: aegis-ai-rag-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: "${POSTGRES_DB:-aegiscloud}"
+      POSTGRES_USER: "${POSTGRES_USER:-aegis_admin}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-change_me_local_dev}"
+      AI_INTERNAL_API_KEY: "${AI_INTERNAL_API_KEY:-change_me_internal_service_key}"
+      LLM_PROVIDER: "${LLM_PROVIDER:-deterministic}"
+      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-http://host.docker.internal:11434}"
+      OLLAMA_MODEL: "${OLLAMA_MODEL:-llama3.2:3b}"
+      EMBEDDING_PROVIDER: "${EMBEDDING_PROVIDER:-deterministic}"
+    ports:
+      - "127.0.0.1:${AI_SERVICE_PORT:-8000}:8000"
+    networks:
+      - aegis-net
+
+  ai-ingestion-worker:
+    build:
+      context: ./src/AiEngine
+      dockerfile: Dockerfile
+    container_name: aegis-ai-ingestion-worker
+    restart: unless-stopped
+    command: ["python", "-m", "aegis_ai.worker"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: "${POSTGRES_DB:-aegiscloud}"
+      POSTGRES_USER: "${POSTGRES_USER:-aegis_admin}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-change_me_local_dev}"
+      MINIO_ENDPOINT: "minio:9000"
+      MINIO_ROOT_USER: "${MINIO_ROOT_USER:-aegis_minio}"
+      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:-change_me_minio_dev}"
+      MINIO_BUCKET_RAW: "${MINIO_BUCKET_RAW:-aegis-raw-docs}"
+      MINIO_USE_SSL: "${MINIO_USE_SSL:-false}"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: "${RABBITMQ_USER:-aegis_mq}"
+      RABBITMQ_PASSWORD: "${RABBITMQ_PASSWORD:-change_me_mq_dev}"
+      EMBEDDING_PROVIDER: "${EMBEDDING_PROVIDER:-deterministic}"
+    networks:
+      - aegis-net
+
 networks:
   aegis-net:
     driver: bridge
